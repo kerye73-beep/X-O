@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tic Tac Toe</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #20232a; color: #fff;
+    font-family: Arial, sans-serif; display: flex; flex-direction: column;
+    align-items: center; padding: 24px 12px;
+  }
+  h1 { font-size: 2rem; margin: 10px 0 24px; }
+  #status { font-size: 1.2rem; margin-bottom: 16px; min-height: 1.5em; text-align: center; }
+  .hidden { display: none !important; }
+  button { font-family: inherit; cursor: pointer; border: none; border-radius: 6px; }
+  .mode-btn {
+    display: block; width: 240px; padding: 14px; margin: 12px auto;
+    font-size: 1.1rem; font-weight: bold; background: #eee; color: #000;
+  }
+  #board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(90vw, 330px); }
+  .cell {
+    aspect-ratio: 1; font-size: 2.6rem; font-weight: bold;
+    background: #eee; color: #000;
+  }
+  .cell:disabled { cursor: default; }
+  .cell.x { color: #d9534f; }
+  .cell.o { color: #2a6fdb; }
+  #controls { margin-top: 20px; display: flex; gap: 12px; }
+  #controls button { padding: 12px 18px; font-size: 1rem; font-weight: bold; }
+  #again { background: #4CAF50; color: #fff; }
+  #change { background: #eee; color: #000; }
+</style>
+</head>
+<body>
+  <h1>TIC TAC TOE</h1>
+  <div id="status">Choose Game Mode</div>
+
+  <div id="modes">
+    <button class="mode-btn" onclick="startGame('human')">Human vs Human</button>
+    <button class="mode-btn" onclick="startGame('ai')">Human vs AI</button>
+  </div>
+
+  <div id="board" class="hidden"></div>
+
+  <div id="controls" class="hidden">
+    <button id="again" onclick="playAgain()">Play Again</button>
+    <button id="change" onclick="backToModes()">Change Mode</button>
+  </div>
+
+<script>
+const AI = 'x', HUMAN = 'o', EMPTY = '_';
+let board, mode = null, current = 'x', gameOver = true, aiTurn = false;
+
+const statusEl = document.getElementById('status');
+const boardEl = document.getElementById('board');
+const cells = [];
+for (let r = 0; r < 3; r++) {
+  cells.push([]);
+  for (let c = 0; c < 3; c++) {
+    const b = document.createElement('button');
+    b.className = 'cell';
+    b.onclick = () => cellClicked(r, c);
+    boardEl.appendChild(b);
+    cells[r].push(b);
+  }
+}
+
+function newBoard() {
+  board = [[EMPTY, EMPTY, EMPTY], [EMPTY, EMPTY, EMPTY], [EMPTY, EMPTY, EMPTY]];
+}
+
+function movesLeft(s) { return s.some(row => row.includes(EMPTY)); }
+
+function evaluate(s) {
+  const lines = [];
+  for (let i = 0; i < 3; i++) {
+    lines.push([s[i][0], s[i][1], s[i][2]]);
+    lines.push([s[0][i], s[1][i], s[2][i]]);
+  }
+  lines.push([s[0][0], s[1][1], s[2][2]]);
+  lines.push([s[0][2], s[1][1], s[2][0]]);
+  for (const [a, b, c] of lines) {
+    if (a === b && b === c) {
+      if (a === AI) return 10;
+      if (a === HUMAN) return -10;
+    }
+  }
+  return 0;
+}
+
+function minimax(s, depth, isMax) {
+  const score = evaluate(s);
+  if (score === 10) return score - depth;
+  if (score === -10) return score + depth;
+  if (!movesLeft(s)) return 0;
+  let best = isMax ? -1000 : 1000;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (s[r][c] === EMPTY) {
+      s[r][c] = isMax ? AI : HUMAN;
+      const v = minimax(s, depth + 1, !isMax);
+      s[r][c] = EMPTY;
+      best = isMax ? Math.max(best, v) : Math.min(best, v);
+    }
+  }
+  return best;
+}
+
+function findBestMove(s) {
+  let bestVal = -1000, bestMove = null;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (s[r][c] === EMPTY) {
+      s[r][c] = AI;
+      const v = minimax(s, 0, false);
+      s[r][c] = EMPTY;
+      if (v > bestVal) { bestVal = v; bestMove = [r, c]; }
+    }
+  }
+  return bestMove;
+}
+
+function refresh() {
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const v = board[r][c], b = cells[r][c];
+    b.textContent = v === EMPTY ? '' : v.toUpperCase();
+    b.className = 'cell' + (v === EMPTY ? '' : ' ' + v);
+    b.disabled = v !== EMPTY || gameOver || aiTurn;
+  }
+}
+
+function finish(msg) {
+  gameOver = true; aiTurn = false;
+  statusEl.textContent = msg;
+  refresh();
+}
+
+function checkAfterMove() {
+  const s = evaluate(board);
+  if (s === 10) { finish('Player X Wins!'); return true; }
+  if (s === -10) { finish('Player O Wins!'); return true; }
+  if (!movesLeft(board)) { finish("It's a Draw!"); return true; }
+  return false;
+}
+
+function aiMove() {
+  if (gameOver || !aiTurn || mode !== 'ai') return;
+  const m = findBestMove(board);
+  if (!m) { finish("It's a Draw!"); return; }
+  board[m[0]][m[1]] = AI;
+  aiTurn = false;
+  refresh();
+  if (!checkAfterMove()) statusEl.textContent = 'Your Turn (O)';
+}
+
+function cellClicked(r, c) {
+  if (gameOver || aiTurn || board[r][c] !== EMPTY) return;
+  if (mode === 'human') {
+    board[r][c] = current;
+    refresh();
+    if (checkAfterMove()) return;
+    current = current === 'x' ? 'o' : 'x';
+    statusEl.textContent = "Player " + current.toUpperCase() + "'s Turn";
+    return;
+  }
+  board[r][c] = HUMAN;
+  refresh();
+  if (checkAfterMove()) return;
+  aiTurn = true;
+  statusEl.textContent = 'AI is thinking...';
+  refresh();
+  setTimeout(aiMove, 400);
+}
+
+function resetState() {
+  newBoard();
+  current = 'x'; gameOver = false; aiTurn = false;
+  statusEl.textContent = mode === 'human' ? "Player X's Turn" : 'Your Turn (O)';
+  refresh();
+}
+
+function startGame(m) {
+  mode = m;
+  document.getElementById('modes').classList.add('hidden');
+  boardEl.classList.remove('hidden');
+  document.getElementById('controls').classList.remove('hidden');
+  resetState();
+}
+
+function playAgain() { resetState(); }
+
+function backToModes() {
+  mode = null; gameOver = true; aiTurn = false;
+  boardEl.classList.add('hidden');
+  document.getElementById('controls').classList.add('hidden');
+  document.getElementById('modes').classList.remove('hidden');
+  statusEl.textContent = 'Choose Game Mode';
+}
+
+newBoard();
+</script>
+</body>
+</html>
